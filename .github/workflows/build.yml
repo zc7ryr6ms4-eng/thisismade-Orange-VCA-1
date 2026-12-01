@@ -1,0 +1,148 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Release veroeffentlichen, z. B. 1.0.0 (leer = nur bauen)"
+        required: false
+        default: ""
+
+env:
+  OVCA_VERSION: ${{ inputs.release_version || '1.0.0' }}
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-24.04
+          - name: windows
+            os: windows-latest
+          # Intel-Runner: die arm64-Runner von GitHub waren wiederholt nicht verfuegbar.
+          # Gebaut wird trotzdem universal (arm64 + x86_64).
+          - name: macos
+            os: macos-15-intel
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux-Pakete
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libx11-dev libxext-dev libxrandr-dev \
+            libxinerama-dev libxcursor-dev libfreetype-dev libfontconfig1-dev
+
+      - name: Konfigurieren (Linux)
+        if: runner.os == 'Linux'
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DOVCA_BUILD_TESTS=ON
+
+      - name: Konfigurieren (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -B build -A x64
+
+      - name: Konfigurieren (macOS)
+        if: runner.os == 'macOS'
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+
+      - name: Bauen
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Signaltests
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y xvfb
+          build/ovca_dsp_tests
+          xvfb-run -a build/ovca_tests_artefacts/Release/ovca_tests
+
+      - name: Plugin mit pluginval pruefen
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y xvfb
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
+          unzip -q pluginval.zip
+          xvfb-run -a ./pluginval --strictness-level 5 --validate-in-process \
+            --validate "build/thisismadeOrangeVCA1_artefacts/Release/VST3/thisismade Orange VCA-1.vst3"
+
+      - name: Debian-Paket bauen und pruefen
+        if: runner.os == 'Linux'
+        run: |
+          packaging/build-deb.sh "$OVCA_VERSION"
+          dpkg-deb --info dist/*.deb
+          dpkg-deb --contents dist/*.deb
+          sudo apt-get install -y ./dist/*.deb
+          test -f "/usr/lib/vst3/thisismade Orange VCA-1.vst3/Contents/x86_64-linux/thisismade Orange VCA-1.so"
+
+      - name: Debian-Paket hochladen
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: thisismade-Orange-VCA-1-ubuntu-deb
+          path: dist/*.deb
+          if-no-files-found: error
+
+      - name: macOS-Installer bauen und pruefen
+        if: runner.os == 'macOS'
+        run: |
+          packaging/build-macos.sh "$OVCA_VERSION"
+          pkgutil --payload-files dist/*.pkg | head -20
+          lipo -archs "build/thisismadeOrangeVCA1_artefacts/Release/VST3/thisismade Orange VCA-1.vst3/Contents/MacOS/thisismade Orange VCA-1"
+          sudo installer -pkg dist/*.pkg -target /
+          test -d "/Library/Audio/Plug-Ins/VST3/thisismade Orange VCA-1.vst3"
+
+      - name: macOS-Installer hochladen
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: thisismade-Orange-VCA-1-macos-pkg
+          path: dist/*.pkg
+          if-no-files-found: error
+
+      - name: VST3 hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: thisismade-Orange-VCA-1-${{ matrix.name }}-vst3
+          path: build/thisismadeOrangeVCA1_artefacts/Release/VST3
+          if-no-files-found: error
+
+  release:
+    # laeuft auch, wenn ein Betriebssystem nicht gebaut werden konnte; es fehlen dann nur dessen Dateien
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.release_version != ''
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Dateien packen
+        run: |
+          mkdir release
+          for os in linux windows macos; do
+            if [ -d "artifacts/thisismade-Orange-VCA-1-$os-vst3" ]; then
+              (cd "artifacts/thisismade-Orange-VCA-1-$os-vst3" && zip -qr "../../release/thisismade-Orange-VCA-1-${{ inputs.release_version }}-$os-vst3.zip" .)
+            fi
+          done
+          cp artifacts/thisismade-Orange-VCA-1-ubuntu-deb/*.deb release/
+          cp artifacts/thisismade-Orange-VCA-1-macos-pkg/*.pkg release/ 2>/dev/null || echo "kein macOS-Installer in diesem Lauf"
+          ls -la release
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ inputs.release_version }}" release/* \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "thisismade Orange VCA-1 ${{ inputs.release_version }}" \
+            --notes "VST3 fuer Linux, Windows und macOS, Debian-Paket fuer Ubuntu und macOS-Installer (.pkg)."
