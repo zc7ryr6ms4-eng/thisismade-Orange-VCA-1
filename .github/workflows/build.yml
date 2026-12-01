@@ -28,8 +28,10 @@ jobs:
             os: ubuntu-24.04
           - name: windows
             os: windows-latest
+          # Intel-Runner: die arm64-Runner von GitHub waren wiederholt nicht verfuegbar.
+          # Gebaut wird trotzdem universal (arm64 + x86_64).
           - name: macos
-            os: macos-latest
+            os: macos-15-intel
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
