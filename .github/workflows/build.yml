@@ -77,9 +77,20 @@ jobs:
 
       - name: CLAP mit clap-validator pruefen
         if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          cargo install --git https://github.com/free-audio/clap-validator --tag 0.3.2 clap-validator
-          xvfb-run -a clap-validator validate --only-failed \
+          # fertiges Programm aus dem Release; falls das nicht klappt, aus dem Quelltext bauen
+          mkdir -p "$RUNNER_TEMP/cv" && cd "$RUNNER_TEMP/cv"
+          if gh release download 0.3.2 --repo free-audio/clap-validator --pattern '*ubuntu*' && tar -xf *ubuntu*; then
+            CV="$(find "$PWD" -type f -name clap-validator | head -1)"
+          else
+            git clone -q --depth 1 --branch 0.3.2 https://github.com/free-audio/clap-validator src
+            (cd src && cargo update -q -p time && cargo build -q --release)
+            CV="$PWD/src/target/release/clap-validator"
+          fi
+          chmod +x "$CV" && cd "$GITHUB_WORKSPACE"
+          xvfb-run -a "$CV" validate --only-failed \
             "build/thisismadeOrangeVCA1_artefacts/Release/CLAP/thisismade Orange VCA-1.clap"
 
       - name: Debian-Paket bauen und pruefen
