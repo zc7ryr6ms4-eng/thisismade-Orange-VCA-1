@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(thisismadeOrangeVCA1 VERSION 1.0.0 LANGUAGES C CXX)
+project(thisismadeOrangeVCA1 VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,6 +13,12 @@ FetchContent_Declare(JUCE
     GIT_TAG 8.0.6
     GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(JUCE)
+
+# CLAP: JUCE baut das Format nicht selbst, deshalb die clap-juce-extensions (MIT)
+FetchContent_Declare(clap-juce-extensions
+    GIT_REPOSITORY https://github.com/free-audio/clap-juce-extensions.git
+    GIT_TAG 1a1f724153f7fe9960804b045d8d708f3eb29ac3)
+FetchContent_MakeAvailable(clap-juce-extensions)
 
 juce_add_plugin(thisismadeOrangeVCA1
     PRODUCT_NAME "thisismade Orange VCA-1"
@@ -47,6 +53,12 @@ target_link_libraries(thisismadeOrangeVCA1
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+clap_juce_extensions_plugin(TARGET thisismadeOrangeVCA1
+    CLAP_ID "io.github.thisismade.orangevca1"
+    CLAP_FEATURES audio-effect compressor limiter stereo mono
+    CLAP_MANUAL_URL "https://github.com/zc7ryr6ms4-eng/thisismade-Orange-VCA-1"
+    CLAP_SUPPORT_URL "https://github.com/zc7ryr6ms4-eng/thisismade-Orange-VCA-1")
 
 # Signaltests (ohne Host):
 #   cmake -B build -DOVCA_BUILD_TESTS=ON && cmake --build build --target ovca_tests ovca_dsp_tests

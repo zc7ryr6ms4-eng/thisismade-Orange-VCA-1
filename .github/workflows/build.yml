@@ -7,12 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Release veroeffentlichen, z. B. 1.0.0 (leer = nur bauen)"
+        description: "Release veroeffentlichen, z. B. 1.1.0 (leer = nur bauen)"
         required: false
         default: ""
 
 env:
-  OVCA_VERSION: ${{ inputs.release_version || '1.0.0' }}
+  OVCA_VERSION: ${{ inputs.release_version || '1.1.0' }}
 
 concurrency:
   group: build-${{ github.ref }}
@@ -75,6 +75,24 @@ jobs:
           xvfb-run -a ./pluginval --strictness-level 5 --validate-in-process \
             --validate "build/thisismadeOrangeVCA1_artefacts/Release/VST3/thisismade Orange VCA-1.vst3"
 
+      - name: CLAP mit clap-validator pruefen
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # fertiges Programm aus dem Release; falls das nicht klappt, aus dem Quelltext bauen
+          mkdir -p "$RUNNER_TEMP/cv" && cd "$RUNNER_TEMP/cv"
+          if gh release download 0.3.2 --repo free-audio/clap-validator --pattern '*ubuntu*' && tar -xf *ubuntu*; then
+            CV="$(find "$PWD" -type f -name clap-validator | head -1)"
+          else
+            git clone -q --depth 1 --branch 0.3.2 https://github.com/free-audio/clap-validator src
+            (cd src && cargo update -q -p time && cargo build -q --release)
+            CV="$PWD/src/target/release/clap-validator"
+          fi
+          chmod +x "$CV" && cd "$GITHUB_WORKSPACE"
+          xvfb-run -a "$CV" validate --only-failed \
+            "build/thisismadeOrangeVCA1_artefacts/Release/CLAP/thisismade Orange VCA-1.clap"
+
       - name: Debian-Paket bauen und pruefen
         if: runner.os == 'Linux'
         run: |
@@ -83,6 +101,7 @@ jobs:
           dpkg-deb --contents dist/*.deb
           sudo apt-get install -y ./dist/*.deb
           test -f "/usr/lib/vst3/thisismade Orange VCA-1.vst3/Contents/x86_64-linux/thisismade Orange VCA-1.so"
+          test -f "/usr/lib/clap/thisismade Orange VCA-1.clap"
 
       - name: Debian-Paket hochladen
         if: runner.os == 'Linux'
@@ -99,7 +118,9 @@ jobs:
           pkgutil --payload-files dist/*.pkg | head -20
           lipo -archs "build/thisismadeOrangeVCA1_artefacts/Release/VST3/thisismade Orange VCA-1.vst3/Contents/MacOS/thisismade Orange VCA-1"
           sudo installer -pkg dist/*.pkg -target /
+          lipo -archs "build/thisismadeOrangeVCA1_artefacts/Release/CLAP/thisismade Orange VCA-1.clap/Contents/MacOS/thisismade Orange VCA-1"
           test -d "/Library/Audio/Plug-Ins/VST3/thisismade Orange VCA-1.vst3"
+          test -d "/Library/Audio/Plug-Ins/CLAP/thisismade Orange VCA-1.clap"
 
       - name: macOS-Installer hochladen
         if: runner.os == 'macOS'
@@ -114,6 +135,13 @@ jobs:
         with:
           name: thisismade-Orange-VCA-1-${{ matrix.name }}-vst3
           path: build/thisismadeOrangeVCA1_artefacts/Release/VST3
+          if-no-files-found: error
+
+      - name: CLAP hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: thisismade-Orange-VCA-1-${{ matrix.name }}-clap
+          path: build/thisismadeOrangeVCA1_artefacts/Release/CLAP
           if-no-files-found: error
 
   release:
@@ -131,9 +159,11 @@ jobs:
         run: |
           mkdir release
           for os in linux windows macos; do
-            if [ -d "artifacts/thisismade-Orange-VCA-1-$os-vst3" ]; then
-              (cd "artifacts/thisismade-Orange-VCA-1-$os-vst3" && zip -qr "../../release/thisismade-Orange-VCA-1-${{ inputs.release_version }}-$os-vst3.zip" .)
-            fi
+            for fmt in vst3 clap; do
+              if [ -d "artifacts/thisismade-Orange-VCA-1-$os-$fmt" ]; then
+                (cd "artifacts/thisismade-Orange-VCA-1-$os-$fmt" && zip -qr "../../release/thisismade-Orange-VCA-1-${{ inputs.release_version }}-$os-$fmt.zip" .)
+              fi
+            done
           done
           cp artifacts/thisismade-Orange-VCA-1-ubuntu-deb/*.deb release/
           cp artifacts/thisismade-Orange-VCA-1-macos-pkg/*.pkg release/ 2>/dev/null || echo "kein macOS-Installer in diesem Lauf"
@@ -145,4 +175,4 @@ jobs:
           gh release create "v${{ inputs.release_version }}" release/* \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "thisismade Orange VCA-1 ${{ inputs.release_version }}" \
-            --notes "VST3 fuer Linux, Windows und macOS, Debian-Paket fuer Ubuntu und macOS-Installer (.pkg)."
+            --notes "VST3 und CLAP fuer Linux, Windows und macOS, Debian-Paket fuer Ubuntu und macOS-Installer (.pkg). Neu in dieser Version: CLAP."
