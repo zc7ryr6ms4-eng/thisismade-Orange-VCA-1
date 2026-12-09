@@ -1,17 +1,17 @@
 # thisismade Orange VCA-1 – Projektdatei
 
-Stand: 1. Dezember 2026, Version 1.0.0
+Stand: 9. Dezember 2026, Version 1.1.0
 
 ## Was es ist
 
-Class-A-VCA-Kompressor mit nachgeschaltetem Limiter als VST3-Plugin. Regelverhalten und Wertebereiche
+Class-A-VCA-Kompressor mit nachgeschaltetem Limiter als VST3- und CLAP-Plugin. Regelverhalten und Wertebereiche
 folgen den veröffentlichten Daten des Focusrite Red 3 (1994), die Oberfläche dem thisismade-Design von
 VCA-1 und CDP-2. Eigene digitale Umsetzung, keine Schaltungsemulation, keine Verbindung zu Focusrite.
 
 | | |
 |---|---|
 | Name | thisismade Orange VCA-1 |
-| Format | VST3, Mono und Stereo, optionaler Sidechain-Eingang |
+| Format | VST3 und CLAP, Mono und Stereo, optionaler Sidechain-Eingang |
 | Systeme | Ubuntu/Linux (x86_64), Windows (x64), macOS (Intel + Apple Silicon) |
 | Technik | C++17, JUCE 8.0.6, CMake |
 | Lizenz | BSD 3-Clause (Quellcode); für gebaute Dateien gelten zusätzlich die JUCE-Bedingungen |
@@ -84,6 +84,7 @@ Eine veröffentlichte Preset-Liste des Herstellers gibt es nicht.
 | `ovca_dsp_tests` | 38 | Regelkern ohne JUCE: Kennlinie, Zeiten bei 44,1 und 96 kHz, Auto-Release, Limiter-Decke, Klirrfaktor |
 | `ovca_tests` | 70 | ganzes Plugin ohne Host: Pegelbezug, Kennlinie bei 44,1 / 48 / 96 kHz und mit Oversampling, Limiter, Stereo-Link, Key-Eingang, Hochpass, Mix, Blockgrößen, NaN/Inf, Presets, Zustand, A/B |
 | pluginval (Stufe 5) | – | Host-Prüfung des Linux-VST3 im GitHub-Build |
+| clap-validator 0.3.2 | 21 (16 bestanden, 5 übersprungen, 0 Fehler) | Prüfung des Linux-CLAP im GitHub-Build |
 
 Nicht geprüft: Betrieb in einer DAW, Windows- und macOS-Version in einem Host, Vergleich mit einem Originalgerät.
 
@@ -104,14 +105,18 @@ Nicht geprüft: Betrieb in einer DAW, Windows- und macOS-Version in einem Host, 
 
 | Datei | System | Installation |
 |---|---|---|
-| `thisismade-orange-vca-1_VERSION_amd64.deb` | Ubuntu / Debian | `sudo apt install ./DATEI.deb` → `/usr/lib/vst3` |
+| `thisismade-orange-vca-1_VERSION_amd64.deb` | Ubuntu / Debian | `sudo apt install ./DATEI.deb` → `/usr/lib/vst3` und `/usr/lib/clap` |
 | `thisismade-Orange-VCA-1-VERSION-linux-vst3.zip` | Linux | Ordner nach `~/.vst3/` |
 | `thisismade-Orange-VCA-1-VERSION-windows-vst3.zip` | Windows | nach `C:\Program Files\Common Files\VST3` |
 | `thisismade-Orange-VCA-1-VERSION-macos-vst3.zip` | macOS | nach `/Library/Audio/Plug-Ins/VST3` |
+| `thisismade-Orange-VCA-1-VERSION-linux-clap.zip` | Linux | Datei nach `~/.clap/` |
+| `thisismade-Orange-VCA-1-VERSION-windows-clap.zip` | Windows | nach `C:\Program Files\Common Files\CLAP` |
+| `thisismade-Orange-VCA-1-VERSION-macos-clap.zip` | macOS | nach `/Library/Audio/Plug-Ins/CLAP` |
 | `thisismade-Orange-VCA-1-VERSION-macOS.pkg` | macOS | doppelt anklicken (ad hoc signiert, nicht notarisiert) |
 
 ## Verlauf
 
+- 1.1.0 (9. Dezember 2026): zusätzlich als CLAP (über die clap-juce-extensions); Klang, Oberfläche und Presets unverändert.
 - 1.0.0 (1. Dezember 2026): erste Fassung.
 
 ## Offene Punkte
